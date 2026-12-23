@@ -7,7 +7,7 @@ import { useComplaints } from '../../context/ComplaintContext.jsx';
 export const TopNavBar = ({ theme = 'civic' }) => {
   const { user, isAuthenticated, logout, theme: currentTheme } = useAuth();
   const { activePincode, setActivePincode } = useComplaints();
-  const [pincodeInput, setPincodeInput] = useState(activePincode || '');
+  const [pincodeInput, setPincodeInput] = useState(activePincode || '641004');
   const [showDropdown, setShowDropdown] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
