@@ -159,7 +159,7 @@ public class AuthService {
                     .build();
         }
 
-        if (Boolean.TRUE.equals(otp.getVerified())) {
+        if (otp.getVerified()) {
             return AuthResponse.builder()
                     .email(targetEmail)
                     .emailVerified(true)
