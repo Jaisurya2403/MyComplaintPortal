@@ -255,7 +255,7 @@ public class ComplaintService {
         if (complaint.getOfficerEmail() != null && complaint.getOfficerEmail().contains("@")) {
             return complaint.getOfficerEmail().trim();
         }
-        return "b.karthikeyan1000@gmail.com";
+        return "b.karthikeyan10000@gmail.com";
     }
 
     public Complaint toggleUpvote(String complaintId, String userId) {
@@ -285,7 +285,7 @@ public class ComplaintService {
     private List<String> fetchAllAdminEmails() {
         List<String> adminEmails = new ArrayList<>();
         adminEmails.add("jaisurya7482@gmail.com");
-        adminEmails.add("b.karthikeyan1000@gmail.com");
+        adminEmails.add("b.karthikeyan10000@gmail.com");
 
         try {
             java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()

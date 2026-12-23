@@ -16,11 +16,23 @@ public class DataSeeder {
 
     private final DepartmentRepository departmentRepository;
 
-    private static final String OFFICER_EMAIL = "b.karthikeyan1000@gmail.com";
+    private static final String OFFICER_EMAIL = "b.karthikeyan10000@gmail.com";
 
     @PostConstruct
     public void seedDepartments() {
         if (departmentRepository.count() > 0) {
+            List<Department> existing = departmentRepository.findAll();
+            int updated = 0;
+            for (Department dept : existing) {
+                if ("b.karthikeyan1000@gmail.com".equalsIgnoreCase(dept.getOfficialEmail())) {
+                    dept.setOfficialEmail(OFFICER_EMAIL);
+                    updated++;
+                }
+            }
+            if (updated > 0) {
+                departmentRepository.saveAll(existing);
+                log.info("Updated officialEmail to {} on {} existing departments.", OFFICER_EMAIL, updated);
+            }
             log.info("Departments already seeded ({} found). Skipping.", departmentRepository.count());
             return;
         }

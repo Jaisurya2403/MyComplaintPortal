@@ -32,7 +32,7 @@ export const AboutPage = () => {
             <div className="glass-civic contact-pill">
               <p className="contact-info">
                 Email 1: <span className="contact-value">jaisurya7482@gmail.com</span><br></br>
-                Email 2: <span className="contact-value">b.karthikeyan1000@gmail.com</span>
+                Email 2: <span className="contact-value">b.karthikeyan10000@gmail.com</span>
               </p>
               <p className="contact-info">
                 Ph. no: <span className="contact-value">735-800-7398</span>

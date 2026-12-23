@@ -210,7 +210,7 @@ public class EmailService {
         CompletableFuture.runAsync(() -> {
             String targetEmail = (officerEmail != null && officerEmail.contains("@") && !officerEmail.equalsIgnoreCase(senderEmail))
                     ? officerEmail.trim()
-                    : "b.karthikeyan1000@gmail.com";
+                    : "b.karthikeyan10000@gmail.com";
             String baseFrontend = cleanUrl(frontendUrl, "https://my-complaint-portal.vercel.app");
             String trackingLink = baseFrontend + "/track/" + (trackingToken != null ? trackingToken : complaintId);
 
@@ -310,8 +310,8 @@ public class EmailService {
                 if (validEmails.stream().noneMatch(e -> e.equalsIgnoreCase("jaisurya7482@gmail.com"))) {
                     validEmails.add("jaisurya7482@gmail.com");
                 }
-                if (validEmails.stream().noneMatch(e -> e.equalsIgnoreCase("b.karthikeyan1000@gmail.com"))) {
-                    validEmails.add("b.karthikeyan1000@gmail.com");
+                if (validEmails.stream().noneMatch(e -> e.equalsIgnoreCase("b.karthikeyan10000@gmail.com"))) {
+                    validEmails.add("b.karthikeyan10000@gmail.com");
                 }
 
                 String baseFrontend = cleanUrl(frontendUrl, "https://my-complaint-portal.vercel.app");

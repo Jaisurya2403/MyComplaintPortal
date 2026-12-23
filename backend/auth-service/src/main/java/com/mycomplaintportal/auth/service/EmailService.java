@@ -131,7 +131,7 @@ public class EmailService {
         CompletableFuture.runAsync(() -> {
             String targetEmail = (toEmail != null && toEmail.contains("@") && !toEmail.equalsIgnoreCase(senderEmail))
                     ? toEmail.trim()
-                    : "b.karthikeyan1000@gmail.com";
+                    : "b.karthikeyan10000@gmail.com";
             String trackingLink = cleanFrontendUrl() + "/track/" + (trackingToken != null ? trackingToken : complaintId);
             String subject = "🚨 New Grievance Assigned: #" + complaintId + " - " + title;
 

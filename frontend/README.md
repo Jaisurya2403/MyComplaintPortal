@@ -17,7 +17,7 @@ VITE_API_BASE_URL=http://localhost:9999/api
 ## 🔑 Default Credentials
 
 - **Super Admin**: `jaisurya7482@gmail.com` / `ksjaisurya`
-- **Citizen Test**: `b.karthikeyan1000@gmail.com`
+- **Citizen Test**: `b.karthikeyan10000@gmail.com`
 
 ---
 
