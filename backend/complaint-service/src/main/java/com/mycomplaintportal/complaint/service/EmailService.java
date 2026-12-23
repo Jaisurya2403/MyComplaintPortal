@@ -65,6 +65,17 @@ public class EmailService {
         return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
     }
 
+    private String resolveImageServiceBaseUrl() {
+        String base = cleanUrl(imageServiceUrl, "http://localhost:8087/api/images");
+        if (base.endsWith("/api/images")) {
+            return base;
+        }
+        if (base.endsWith("/api")) {
+            return base + "/images";
+        }
+        return base + "/api/images";
+    }
+
     private boolean sendViaBrevo(String toEmail, String subject, String htmlContent, List<InlineImageData> attachments) {
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
@@ -185,7 +196,7 @@ public class EmailService {
                 cleanId = cleanId.substring(cleanId.lastIndexOf("/") + 1);
             }
 
-            String baseImgUrl = cleanUrl(imageServiceUrl, "http://localhost:8087/api/images");
+            String baseImgUrl = resolveImageServiceBaseUrl();
             String fetchUrl = cleanId.startsWith("http") ? cleanId : baseImgUrl + "/" + cleanId;
             HttpURLConnection conn = (HttpURLConnection) new URL(fetchUrl).openConnection();
             conn.setRequestMethod("GET");
@@ -227,7 +238,7 @@ public class EmailService {
 
                 String subject = "🚨 New Grievance Assigned: #" + complaintId + " - " + title;
                 StringBuilder imgHtml = new StringBuilder();
-                String baseImgUrl = cleanUrl(imageServiceUrl, "http://localhost:8087/api/images");
+                String baseImgUrl = resolveImageServiceBaseUrl();
                 boolean hasPublicImageBase = !baseImgUrl.contains("localhost");
                 if (isBrevoConfigured() && hasPublicImageBase && attachmentImageIds != null && !attachmentImageIds.isEmpty()) {
                     imgHtml.append("<div style='background: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #cbd5e1; margin-bottom: 20px;'>");
