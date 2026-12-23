@@ -83,6 +83,13 @@ public class ImageStorageService {
     }
 
     public Resource getImageResource(String imageId) throws IOException {
+        if (imageId != null && imageId.startsWith("img-")) {
+            Resource localResource = findLocalResource(imageId);
+            if (localResource != null) {
+                return localResource;
+            }
+        }
+
         if (gridFsTemplate != null) {
             try {
                 GridFSFile file = gridFsTemplate.findOne(new Query(Criteria.where("_id").is(imageId)));
@@ -94,12 +101,20 @@ public class ImageStorageService {
             }
         }
 
+        Resource localResource = findLocalResource(imageId);
+        if (localResource != null) {
+            return localResource;
+        }
+        throw new IllegalArgumentException("Image file not found with ID: " + imageId);
+    }
+
+    private Resource findLocalResource(String imageId) {
         File directory = storageFolder.toFile();
         File[] matches = directory.listFiles((dir, name) -> name.startsWith(imageId));
         if (matches != null && matches.length > 0) {
             return new FileSystemResource(matches[0]);
         }
-        throw new IllegalArgumentException("Image file not found with ID: " + imageId);
+        return null;
     }
 
     private String getExtension(String originalFilename) {
