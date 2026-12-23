@@ -189,8 +189,8 @@ public class EmailService {
             String fetchUrl = cleanId.startsWith("http") ? cleanId : baseImgUrl + "/" + cleanId;
             HttpURLConnection conn = (HttpURLConnection) new URL(fetchUrl).openConnection();
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(3000);
-            conn.setReadTimeout(5000);
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(15000);
 
             if (conn.getResponseCode() == 200) {
                 String contentType = conn.getContentType();
@@ -227,7 +227,26 @@ public class EmailService {
 
                 String subject = "🚨 New Grievance Assigned: #" + complaintId + " - " + title;
                 StringBuilder imgHtml = new StringBuilder();
-                if (!inlineImages.isEmpty()) {
+                String baseImgUrl = cleanUrl(imageServiceUrl, "http://localhost:8087/api/images");
+                boolean hasPublicImageBase = !baseImgUrl.contains("localhost");
+                if (isBrevoConfigured() && hasPublicImageBase && attachmentImageIds != null && !attachmentImageIds.isEmpty()) {
+                    imgHtml.append("<div style='background: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #cbd5e1; margin-bottom: 20px;'>");
+                    imgHtml.append("<h3 style='margin: 0 0 12px 0; font-size: 15px; color: #1e293b;'>📷 Attached Photo Evidence (")
+                            .append(attachmentImageIds.size()).append(" Image").append(attachmentImageIds.size() > 1 ? "s" : "").append("):</h3>");
+                    for (int i = 0; i < attachmentImageIds.size(); i++) {
+                        String rawId = attachmentImageIds.get(i);
+                        if (rawId == null || rawId.isBlank() || rawId.startsWith("data:")) continue;
+                        String cleanId = rawId.contains("/api/images/") ? rawId.substring(rawId.lastIndexOf("/") + 1) : rawId.trim();
+                        String imgUrl = cleanId.startsWith("http") ? cleanId : baseImgUrl + "/" + cleanId;
+                        imgHtml.append("<div style='text-align: center; background: #f1f5f9; padding: 8px; border-radius: 8px; margin-bottom: 10px;'>");
+                        imgHtml.append("<img src='").append(imgUrl).append("' style='max-width: 100%; max-height: 400px; border-radius: 6px; border: 1px solid #cbd5e1; display: inline-block;' alt='Evidence ").append(i + 1).append("' />");
+                        imgHtml.append("</div>");
+                    }
+                    if (!inlineImages.isEmpty()) {
+                        imgHtml.append("<p style='margin: 4px 0 0 0; font-size: 12px; color: #64748b;'>Copies are also attached to this email.</p>");
+                    }
+                    imgHtml.append("</div>");
+                } else if (!inlineImages.isEmpty()) {
                     imgHtml.append("<div style='background: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #cbd5e1; margin-bottom: 20px;'>");
                     imgHtml.append("<h3 style='margin: 0 0 12px 0; font-size: 15px; color: #1e293b;'>📷 Attached Photo Evidence (")
                             .append(inlineImages.size()).append(" Image").append(inlineImages.size() > 1 ? "s" : "").append("):</h3>");
