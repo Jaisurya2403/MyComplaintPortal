@@ -32,7 +32,7 @@ export const LandingPage = () => {
 
       {/* Hero Content Left */}
       <main className="hero-content-left">
-        <h1 className="hero-title-black"></h1>
+        <h1 className="hero-title-black">Your Voice.</h1>
         <h1 className="hero-title-blue">Our Responsibility.</h1>
 
         <button onClick={handleRegisterClick} className="figma-cta-button">
