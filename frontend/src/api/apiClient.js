@@ -420,7 +420,11 @@ export const imagesApi = {
     if (imageId.startsWith('http://') || imageId.startsWith('https://') || imageId.startsWith('data:') || imageId.startsWith('blob:') || imageId.startsWith('/')) {
       return imageId;
     }
-    return `${BASE_URL}/images/${imageId}`;
+    const imageBase =
+      SERVICE_PORTS['/images'] && !SERVICE_PORTS['/images'].includes('localhost')
+        ? SERVICE_PORTS['/images']
+        : BASE_URL;
+    return `${imageBase}/images/${imageId}`;
   },
 };
 
