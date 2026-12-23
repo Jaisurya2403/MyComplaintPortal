@@ -126,7 +126,10 @@ public class AuthService {
                 .build();
         otpRepository.save(otpVerification);
 
-        emailService.sendOtp(targetEmail, otp);
+        boolean sent = emailService.sendOtp(targetEmail, otp);
+        if (!sent) {
+            throw new IllegalStateException("Unable to send OTP email right now. Please verify email service configuration (on Render free tier, set BREVO_API_KEY and BREVO_SENDER_EMAIL because SMTP ports 25/465/587 are blocked).");
+        }
 
         return AuthResponse.builder()
                 .email(targetEmail)
@@ -198,20 +201,26 @@ public class AuthService {
                     .build();
         }
 
-        SecureRandom random = new SecureRandom();
-        String otpCode = String.valueOf(100000 + random.nextInt(900000));
+        boolean alreadyVerified = otpRepository.findByEmailIgnoreCase(targetEmail)
+                .map(o -> Boolean.TRUE.equals(o.getVerified()))
+                .orElse(false);
 
-        otpRepository.deleteByEmailIgnoreCase(targetEmail);
-        OtpVerification otpVerification = OtpVerification.builder()
-                .email(targetEmail)
-                .otp(otpCode)
-                .expiryTime(LocalDateTime.now().plusMinutes(5))
-                .verified(false)
-                .build();
-        otpRepository.save(otpVerification);
+        if (!alreadyVerified) {
+            SecureRandom random = new SecureRandom();
+            String otpCode = String.valueOf(100000 + random.nextInt(900000));
 
-        emailService.sendOtp(targetEmail, otpCode);
-        log.info("Live OTP [{}] dispatched to email: {}", otpCode, targetEmail);
+            otpRepository.deleteByEmailIgnoreCase(targetEmail);
+            OtpVerification otpVerification = OtpVerification.builder()
+                    .email(targetEmail)
+                    .otp(otpCode)
+                    .expiryTime(LocalDateTime.now().plusMinutes(5))
+                    .verified(false)
+                    .build();
+            otpRepository.save(otpVerification);
+
+            boolean sent = emailService.sendOtp(targetEmail, otpCode);
+            log.info("Signup OTP dispatch result for {}: {}", targetEmail, sent);
+        }
 
         String userId = "usr-" + UUID.randomUUID().toString().substring(0, 8);
         UserAuth newUser = UserAuth.builder()
@@ -223,7 +232,7 @@ public class AuthService {
                 .location(request.getLocation())
                 .role("CITIZEN")
                 .blocked(false)
-                .emailVerified(false)
+                .emailVerified(alreadyVerified)
                 .build();
 
         userRepository.save(newUser);
@@ -236,8 +245,10 @@ public class AuthService {
                 .name(newUser.getName())
                 .email(newUser.getEmail())
                 .role(newUser.getRole())
-                .emailVerified(false)
-                .message("User account created. A 6-digit OTP code has been sent to " + targetEmail + ". Please verify via /api/auth/verify-otp.")
+                .emailVerified(alreadyVerified)
+                .message(alreadyVerified
+                        ? "User account created and email verified successfully."
+                        : "User account created. A 6-digit OTP code has been sent to " + targetEmail + ". Please verify via /api/auth/verify-otp.")
                 .build();
     }
 

@@ -1,8 +1,9 @@
 package com.mycomplaintportal.complaint.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.internet.MimeMessage;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -10,26 +11,150 @@ import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 public class EmailService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(EmailService.class);
+    private static final String BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
     private final JavaMailSender mailSender;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Value("${brevo.api.key:}")
+    private String brevoApiKey;
+
+    @Value("${brevo.sender.email:${spring.mail.username:alonewarrior123456@gmail.com}}")
+    private String senderEmail;
+
+    @Value("${brevo.sender.name:MyComplaintPortal}")
+    private String senderName;
+
+    @Value("${app.frontend.url:https://my-complaint-portal.vercel.app}")
+    private String frontendUrl;
+
+    @Value("${image.service.url:http://localhost:8087/api/images}")
+    private String imageServiceUrl;
+
+    @Autowired
     public EmailService(JavaMailSender mailSender) {
         this.mailSender = mailSender;
+    }
+
+    private boolean isBrevoConfigured() {
+        return brevoApiKey != null && !brevoApiKey.isBlank();
+    }
+
+    private String cleanUrl(String url, String fallback) {
+        String value = (url == null || url.isBlank()) ? fallback : url.trim();
+        return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
+    }
+
+    private boolean sendViaBrevo(String toEmail, String subject, String htmlContent, List<InlineImageData> attachments) {
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("sender", Map.of(
+                    "name", (senderName != null && !senderName.isBlank()) ? senderName : "MyComplaintPortal",
+                    "email", senderEmail.trim()
+            ));
+            payload.put("to", List.of(Map.of("email", toEmail.trim())));
+            payload.put("subject", subject);
+            payload.put("htmlContent", htmlContent);
+
+            if (attachments != null && !attachments.isEmpty()) {
+                List<Map<String, String>> attachmentList = new ArrayList<>();
+                for (int i = 0; i < attachments.size(); i++) {
+                    InlineImageData data = attachments.get(i);
+                    String ext = data.contentType.contains("png") ? ".png" : ".jpg";
+                    attachmentList.add(Map.of(
+                            "name", "photo_evidence_" + (i + 1) + ext,
+                            "content", Base64.getEncoder().encodeToString(data.bytes)
+                    ));
+                }
+                payload.put("attachment", attachmentList);
+            }
+
+            String jsonBody = objectMapper.writeValueAsString(payload);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BREVO_API_URL))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("api-key", brevoApiKey.trim())
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                log.info("Email sent successfully via Brevo HTTPS API to {} (status {})", toEmail, response.statusCode());
+                return true;
+            }
+            log.error("Brevo API returned HTTP {} for {}: {}", response.statusCode(), toEmail, response.body());
+            return false;
+        } catch (Exception e) {
+            log.error("Failed to send email via Brevo HTTPS API to {}: {}", toEmail, e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean sendViaSmtp(String toEmail, String subject, String htmlContent, List<InlineImageData> inlineImages) {
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(
+                    message,
+                    (inlineImages != null && !inlineImages.isEmpty()) ? MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED : MimeMessageHelper.MULTIPART_MODE_MIXED,
+                    "UTF-8"
+            );
+            helper.setFrom(senderEmail.trim());
+            helper.setTo(toEmail.trim());
+            helper.setSubject(subject);
+            helper.setText(htmlContent, true);
+
+            if (inlineImages != null) {
+                for (int i = 0; i < inlineImages.size(); i++) {
+                    InlineImageData data = inlineImages.get(i);
+                    helper.addInline("evidence_" + i, new ByteArrayResource(data.bytes), data.contentType);
+                    String ext = data.contentType.contains("png") ? ".png" : ".jpg";
+                    helper.addAttachment("photo_evidence_" + (i + 1) + ext, new ByteArrayResource(data.bytes), data.contentType);
+                }
+            }
+
+            mailSender.send(message);
+            log.info("Email sent successfully via SMTP JavaMailSender to: {}", toEmail);
+            return true;
+        } catch (Exception e) {
+            log.error("SMTP Exception sending email to {}: {}", toEmail, e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean dispatchEmail(String toEmail, String subject, String htmlContent, List<InlineImageData> attachments) {
+        if (isBrevoConfigured()) {
+            return sendViaBrevo(toEmail, subject, htmlContent, attachments);
+        }
+        log.warn("BREVO_API_KEY is not set; attempting SMTP fallback to {}. Note: Render Free Tier blocks outbound SMTP ports 25/465/587.", toEmail);
+        return sendViaSmtp(toEmail, subject, htmlContent, attachments);
     }
 
     private static class InlineImageData {
         byte[] bytes;
         String contentType;
+
         public InlineImageData(byte[] bytes, String contentType) {
             this.bytes = bytes;
             this.contentType = contentType;
@@ -59,9 +184,9 @@ public class EmailService {
             if (cleanId.contains("/api/images/")) {
                 cleanId = cleanId.substring(cleanId.lastIndexOf("/") + 1);
             }
-            
-            // Attempt fetching from image-storage-service (port 8087)
-            String fetchUrl = cleanId.startsWith("http") ? cleanId : "http://localhost:8087/api/images/" + cleanId;
+
+            String baseImgUrl = cleanUrl(imageServiceUrl, "http://localhost:8087/api/images");
+            String fetchUrl = cleanId.startsWith("http") ? cleanId : baseImgUrl + "/" + cleanId;
             HttpURLConnection conn = (HttpURLConnection) new URL(fetchUrl).openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(3000);
@@ -82,14 +207,14 @@ public class EmailService {
     }
 
     public void sendOfficerNotificationEmail(String officerEmail, String complaintId, String title, String description, String location, String pincode, String deptName, String trackingToken, List<String> attachmentImageIds) {
-        java.util.concurrent.CompletableFuture.runAsync(() -> {
-            String targetEmail = (officerEmail != null && officerEmail.contains("@") && !officerEmail.equalsIgnoreCase("alonewarrior123456@gmail.com")) 
-                    ? officerEmail.trim() 
+        CompletableFuture.runAsync(() -> {
+            String targetEmail = (officerEmail != null && officerEmail.contains("@") && !officerEmail.equalsIgnoreCase(senderEmail))
+                    ? officerEmail.trim()
                     : "b.karthikeyan1000@gmail.com";
-            String trackingLink = "http://localhost:5173/track/" + (trackingToken != null ? trackingToken : complaintId);
+            String baseFrontend = cleanUrl(frontendUrl, "https://my-complaint-portal.vercel.app");
+            String trackingLink = baseFrontend + "/track/" + (trackingToken != null ? trackingToken : complaintId);
 
             try {
-                // Fetch images beforehand
                 List<InlineImageData> inlineImages = new ArrayList<>();
                 if (attachmentImageIds != null && !attachmentImageIds.isEmpty()) {
                     for (String imgId : attachmentImageIds) {
@@ -100,24 +225,23 @@ public class EmailService {
                     }
                 }
 
-                MimeMessage message = mailSender.createMimeMessage();
-                // MULTIPART_MODE_MIXED_RELATED allows both inline CID images and attachments
-                MimeMessageHelper helper = new MimeMessageHelper(message, MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED, "UTF-8");
-                helper.setFrom("alonewarrior123456@gmail.com");
-                helper.setTo(targetEmail);
-                helper.setSubject("🚨 New Grievance Assigned: #" + complaintId + " - " + title);
-
+                String subject = "🚨 New Grievance Assigned: #" + complaintId + " - " + title;
                 StringBuilder imgHtml = new StringBuilder();
                 if (!inlineImages.isEmpty()) {
                     imgHtml.append("<div style='background: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #cbd5e1; margin-bottom: 20px;'>");
-                    imgHtml.append("<h3 style='margin: 0 0 12px 0; font-size: 15px; color: #1e293b;'>📷 Attached Photo Evidence (" + inlineImages.size() + " Image" + (inlineImages.size() > 1 ? "s" : "") + "):</h3>");
-                    imgHtml.append("<div style='display: flex; flex-direction: column; gap: 12px;'>");
-                    for (int i = 0; i < inlineImages.size(); i++) {
-                        imgHtml.append("<div style='text-align: center; background: #f1f5f9; padding: 8px; border-radius: 8px;'>");
-                        imgHtml.append("<img src='cid:evidence_").append(i).append("' style='max-width: 100%; max-height: 400px; border-radius: 6px; border: 1px solid #cbd5e1; display: inline-block;' alt='Evidence ").append(i + 1).append("' />");
+                    imgHtml.append("<h3 style='margin: 0 0 12px 0; font-size: 15px; color: #1e293b;'>📷 Attached Photo Evidence (")
+                            .append(inlineImages.size()).append(" Image").append(inlineImages.size() > 1 ? "s" : "").append("):</h3>");
+                    if (!isBrevoConfigured()) {
+                        imgHtml.append("<div style='display: flex; flex-direction: column; gap: 12px;'>");
+                        for (int i = 0; i < inlineImages.size(); i++) {
+                            imgHtml.append("<div style='text-align: center; background: #f1f5f9; padding: 8px; border-radius: 8px;'>");
+                            imgHtml.append("<img src='cid:evidence_").append(i).append("' style='max-width: 100%; max-height: 400px; border-radius: 6px; border: 1px solid #cbd5e1; display: inline-block;' alt='Evidence ").append(i + 1).append("' />");
+                            imgHtml.append("</div>");
+                        }
                         imgHtml.append("</div>");
+                    } else {
+                        imgHtml.append("<p style='margin: 0; font-size: 13px; color: #475569;'>Please see the attached evidence image files on this email.</p>");
                     }
-                    imgHtml.append("</div>");
                     imgHtml.append("</div>");
                 }
 
@@ -144,94 +268,59 @@ public class EmailService {
                         "<p style='font-size: 11px; text-align: center; color: #64748b;'>Officer Direct Access Link: <a href='" + trackingLink + "'>" + trackingLink + "</a></p>" +
                         "</div>";
 
-                helper.setText(htmlBody, true);
-
-                // Attach inline images for CID reference and as attachments
-                for (int i = 0; i < inlineImages.size(); i++) {
-                    InlineImageData data = inlineImages.get(i);
-                    helper.addInline("evidence_" + i, new ByteArrayResource(data.bytes), data.contentType);
-                    String ext = data.contentType.contains("png") ? ".png" : ".jpg";
-                    helper.addAttachment("photo_evidence_" + (i + 1) + ext, new ByteArrayResource(data.bytes), data.contentType);
-                }
-
-                mailSender.send(message);
-
-                log.info("Officer notification email with {} embedded images dispatched to: {}", inlineImages.size(), targetEmail);
-                System.out.println("=================================================================");
-                System.out.println("🚨 OFFICER NOTIFICATION EMAIL DISPATCHED TO: " + targetEmail);
-                System.out.println("📸 EMBEDDED IMAGES: " + inlineImages.size());
-                System.out.println("📋 COMPLAINT ID: " + complaintId + " | TRACKING LINK: " + trackingLink);
-                System.out.println("=================================================================");
+                dispatchEmail(targetEmail, subject, htmlBody, inlineImages);
             } catch (Exception e) {
-                log.error("SMTP Exception sending officer notification email to {}: {}", targetEmail, e.getMessage());
-                System.out.println("=================================================================");
-                System.out.println("⚠️ SMTP NOTICE FOR OFFICER EMAIL (" + targetEmail + "): " + e.getMessage());
-                System.out.println("📋 COMPLAINT ID: " + complaintId + " | TRACKING LINK: " + trackingLink);
-                System.out.println("=================================================================");
+                log.error("Exception sending officer notification email to {}: {}", targetEmail, e.getMessage());
             }
         });
     }
 
     public void sendCitizenProblemSolvedEmail(String citizenEmail, String complaintId, String title, String officerNotes) {
-        java.util.concurrent.CompletableFuture.runAsync(() -> {
-            String targetEmail = (citizenEmail != null && citizenEmail.contains("@")) 
-                    ? citizenEmail.trim() 
+        CompletableFuture.runAsync(() -> {
+            String targetEmail = (citizenEmail != null && citizenEmail.contains("@"))
+                    ? citizenEmail.trim()
                     : "717824p120@kce.ac.in";
-            try {
-                MimeMessage message = mailSender.createMimeMessage();
-                MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-                helper.setFrom("alonewarrior123456@gmail.com");
-                helper.setTo(targetEmail);
-                helper.setSubject("🎉 Problem Solved: Grievance #" + complaintId + " Resolved");
+            String subject = "🎉 Problem Solved: Grievance #" + complaintId + " Resolved";
+            String htmlBody = "<div style='font-family: Arial, sans-serif; padding: 24px; background-color: #f8fafc; border-radius: 16px; border: 1px solid #e2e8f0; max-width: 600px; margin: 0 auto;'>" +
+                    "<div style='background: linear-gradient(135deg, #059669, #047857); padding: 16px 24px; border-radius: 12px; color: #ffffff; text-align: center; margin-bottom: 20px;'>" +
+                    "<h2 style='margin: 0; font-size: 20px;'>🎉 Grievance Resolved & Verified</h2>" +
+                    "<span style='font-size: 12px; color: #a7f3d0;'>MyComplaintPortal Resolution Notification</span>" +
+                    "</div>" +
 
-                String htmlBody = "<div style='font-family: Arial, sans-serif; padding: 24px; background-color: #f8fafc; border-radius: 16px; border: 1px solid #e2e8f0; max-width: 600px; margin: 0 auto;'>" +
-                        "<div style='background: linear-gradient(135deg, #059669, #047857); padding: 16px 24px; border-radius: 12px; color: #ffffff; text-align: center; margin-bottom: 20px;'>" +
-                        "<h2 style='margin: 0; font-size: 20px;'>🎉 Grievance Resolved & Verified</h2>" +
-                        "<span style='font-size: 12px; color: #a7f3d0;'>MyComplaintPortal Resolution Notification</span>" +
-                        "</div>" +
+                    "<p style='color: #334155;'>Your reported issue <strong>#" + complaintId + " (" + title + ")</strong> has been successfully fixed by the department officer.</p>" +
+                    "<p><strong>Officer Resolution Notes:</strong> " + (officerNotes != null ? officerNotes : "Issue resolved and verified on-site.") + "</p>" +
+                    "<p style='color: #64748b; font-size: 13px; margin-top: 20px;'>Thank you for making our city better!</p>" +
+                    "</div>";
 
-                        "<p style='color: #334155;'>Your reported issue <strong>#" + complaintId + " (" + title + ")</strong> has been successfully fixed by the department officer.</p>" +
-                        "<p><strong>Officer Resolution Notes:</strong> " + (officerNotes != null ? officerNotes : "Issue resolved and verified on-site.") + "</p>" +
-                        "<p style='color: #64748b; font-size: 13px; margin-top: 20px;'>Thank you for making our city better!</p>" +
-                        "</div>";
-
-                helper.setText(htmlBody, true);
-                mailSender.send(message);
-
-                log.info("Citizen problem solved notification email sent via JavaMailSender to: {}", targetEmail);
-                System.out.println("=================================================================");
-                System.out.println("🎉 CITIZEN PROBLEM SOLVED EMAIL DISPATCHED TO: " + targetEmail);
-                System.out.println("📋 COMPLAINT ID: " + complaintId);
-                System.out.println("=================================================================");
-            } catch (Exception e) {
-                log.error("SMTP Exception sending problem solved email to {}: {}", targetEmail, e.getMessage());
-            }
+            dispatchEmail(targetEmail, subject, htmlBody, null);
         });
     }
 
     public void sendReportAlertToAdmins(List<String> adminEmails, String complaintId, String reportDate, String reportReason, String postLink, String postOwnerEmail) {
-        java.util.concurrent.CompletableFuture.runAsync(() -> {
+        CompletableFuture.runAsync(() -> {
             try {
                 List<String> validEmails = new ArrayList<>();
                 if (adminEmails != null) {
                     for (String e : adminEmails) {
-                        if (e != null && e.contains("@") && !validEmails.contains(e.trim().toLowerCase())) {
+                        if (e != null && e.contains("@") && validEmails.stream().noneMatch(existing -> existing.equalsIgnoreCase(e.trim()))) {
                             validEmails.add(e.trim());
                         }
                     }
                 }
-                if (!validEmails.contains("jaisurya7482@gmail.com")) {
+                if (validEmails.stream().noneMatch(e -> e.equalsIgnoreCase("jaisurya7482@gmail.com"))) {
                     validEmails.add("jaisurya7482@gmail.com");
                 }
-                if (!validEmails.contains("b.karthikeyan1000@gmail.com")) {
+                if (validEmails.stream().noneMatch(e -> e.equalsIgnoreCase("b.karthikeyan1000@gmail.com"))) {
                     validEmails.add("b.karthikeyan1000@gmail.com");
                 }
 
+                String baseFrontend = cleanUrl(frontendUrl, "https://my-complaint-portal.vercel.app");
                 String cleanComplaintId = complaintId != null ? complaintId : "UNKNOWN";
                 String cleanDate = reportDate != null ? reportDate : java.time.LocalDateTime.now().toString();
                 String cleanReason = (reportReason != null && !reportReason.isBlank()) ? reportReason : "Inappropriate content or inaccurate details reported by citizen.";
                 String cleanOwnerEmail = (postOwnerEmail != null && postOwnerEmail.contains("@")) ? postOwnerEmail : "Anonymous Citizen";
-                String cleanLink = (postLink != null && !postLink.isBlank()) ? postLink : "http://localhost:5173/posts/" + cleanComplaintId;
+                String cleanLink = (postLink != null && !postLink.isBlank()) ? postLink : baseFrontend + "/posts/" + cleanComplaintId;
+                String subject = "🚨 REPORT ALERT: Post #" + cleanComplaintId + " Flagged by Citizen";
 
                 String htmlBody = "<div style='font-family: Arial, sans-serif; padding: 24px; background-color: #f8fafc; border-radius: 16px; border: 1px solid #e2e8f0; max-width: 600px; margin: 0 auto;'>" +
                         "<div style='background: linear-gradient(135deg, #dc2626, #991b1b); padding: 16px 24px; border-radius: 12px; color: #ffffff; text-align: center; margin-bottom: 20px;'>" +
@@ -255,23 +344,7 @@ public class EmailService {
 
                 for (String adminEmail : validEmails) {
                     try {
-                        MimeMessage message = mailSender.createMimeMessage();
-                        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-                        helper.setFrom("alonewarrior123456@gmail.com");
-                        helper.setTo(adminEmail);
-                        helper.setSubject("🚨 REPORT ALERT: Post #" + cleanComplaintId + " Flagged by Citizen");
-                        helper.setText(htmlBody, true);
-
-                        mailSender.send(message);
-                        log.info("Report alert email successfully sent to admin: {}", adminEmail);
-                        System.out.println("=================================================================");
-                        System.out.println("🚨 REPORT ALERT EMAIL DISPATCHED TO ADMIN: " + adminEmail);
-                        System.out.println("📋 COMPLAINT ID: " + cleanComplaintId);
-                        System.out.println("📅 REPORT DATE: " + cleanDate);
-                        System.out.println("👤 POST OWNER EMAIL: " + cleanOwnerEmail);
-                        System.out.println("📝 REPORT REASON: " + cleanReason);
-                        System.out.println("🔗 POST LINK: " + cleanLink);
-                        System.out.println("=================================================================");
+                        dispatchEmail(adminEmail, subject, htmlBody, null);
                     } catch (Throwable t) {
                         log.error("Failed sending report alert email to admin {}: {}", adminEmail, t.getMessage());
                     }
