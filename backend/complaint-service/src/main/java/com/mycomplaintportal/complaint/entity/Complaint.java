@@ -77,7 +77,7 @@ public class Complaint {
     @Column(name = "TRACKING_TOKEN", length = 128, unique = true)
     private String trackingToken;
 
-    @Column(name = "PROOF_IMAGE_ID", length = 128)
+    @Column(name = "PROOF_IMAGE_ID", length = 512)
     private String proofImageId;
 
     @Lob
@@ -113,7 +113,7 @@ public class Complaint {
 
     @ElementCollection
     @CollectionTable(name = "COMPLAINT_ATTACHMENTS", joinColumns = @JoinColumn(name = "COMPLAINT_ID"))
-    @Column(name = "GRIDFS_IMAGE_ID")
+    @Column(name = "GRIDFS_IMAGE_ID", length = 512)
     @Builder.Default
     private List<String> attachmentImageIds = new ArrayList<>();
 

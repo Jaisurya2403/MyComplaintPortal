@@ -157,12 +157,16 @@ export const RegisterComplaintPage = () => {
           const blob = await res.blob();
           const file = new File([blob], `evidence-${Date.now()}.jpg`, { type: 'image/jpeg' });
           const uploadRes = await imagesApi.uploadImage(file);
-          if (uploadRes && uploadRes.imageId) {
-            uploadedImageIds.push(uploadRes.imageId);
+          if (uploadRes && (uploadRes.imageUrl || uploadRes.imageId)) {
+            uploadedImageIds.push(uploadRes.imageUrl || uploadRes.imageId);
+          } else {
+            throw new Error(uploadRes?.error || 'Image upload did not return a URL');
           }
         } catch (err) {
-          console.warn('Image upload fallback:', err);
-          uploadedImageIds.push(`img-${Date.now()}`);
+          console.error('Image upload failed:', err);
+          setIsSubmitting(false);
+          setValidationWarning(`Photo upload failed: ${err?.message || 'Image service unavailable'}. Please try again.`);
+          return;
         }
       } else if (typeof imgItem === 'string') {
         uploadedImageIds.push(imgItem);

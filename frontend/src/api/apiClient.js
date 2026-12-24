@@ -401,10 +401,11 @@ export const imagesApi = {
     return handleResponse(res);
   },
   deleteImage: async (imageId) => {
-    if (!imageId || imageId.startsWith('http') || imageId.startsWith('data:')) return { success: true };
+    if (!imageId || imageId.startsWith('data:')) return { success: true };
     try {
       const headers = getHeaders(false);
-      const res = await smartFetch(`/images/${imageId}`, {
+      const path = imageId.startsWith('http') ? `/images?url=${encodeURIComponent(imageId)}` : `/images/${encodeURIComponent(imageId)}`;
+      const res = await smartFetch(path, {
         method: 'DELETE',
         headers,
       });

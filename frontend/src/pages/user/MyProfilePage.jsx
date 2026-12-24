@@ -57,16 +57,15 @@ export const MyProfilePage = () => {
       const file = e.target.files[0];
       try {
         const res = await imagesApi.uploadImage(file);
-        const imageId = res?.imageId || res?.id || res?.filename;
-        if (imageId) {
-          const imageUrl = imagesApi.getImageUrl(imageId);
+        const imageUrl = res?.imageUrl || imagesApi.getImageUrl(res?.imageId || res?.id || res?.filename);
+        if (imageUrl) {
           setProfileImage(imageUrl);
           await updateUser({ profileImage: imageUrl });
           setShowImagePreviewModal(false);
           return;
         }
       } catch (err) {
-        console.warn('GridFS upload fallback, compressing image:', err);
+        console.warn('Image upload fallback, compressing image:', err);
       }
 
       const reader = new FileReader();

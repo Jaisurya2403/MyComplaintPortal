@@ -78,8 +78,8 @@ public class ComplaintService {
                 if (imgId != null && !imgId.isBlank()) {
                     if (imgId.startsWith("data:")) {
                         cleanIds.add("img-" + System.currentTimeMillis());
-                    } else if (imgId.length() > 200) {
-                        cleanIds.add(imgId.substring(0, 190));
+                    } else if (imgId.length() > 500) {
+                        cleanIds.add(imgId.substring(0, 500));
                     } else {
                         cleanIds.add(imgId);
                     }
