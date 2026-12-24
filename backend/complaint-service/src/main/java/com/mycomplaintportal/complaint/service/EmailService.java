@@ -240,7 +240,9 @@ public class EmailService {
                 StringBuilder imgHtml = new StringBuilder();
                 String baseImgUrl = resolveImageServiceBaseUrl();
                 boolean hasPublicImageBase = !baseImgUrl.contains("localhost");
-                if (isBrevoConfigured() && hasPublicImageBase && attachmentImageIds != null && !attachmentImageIds.isEmpty()) {
+                boolean hasDirectHttpsImage = attachmentImageIds != null && attachmentImageIds.stream()
+                        .anyMatch(id -> id != null && id.trim().startsWith("https://"));
+                if (isBrevoConfigured() && (hasPublicImageBase || hasDirectHttpsImage) && attachmentImageIds != null && !attachmentImageIds.isEmpty()) {
                     imgHtml.append("<div style='background: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #cbd5e1; margin-bottom: 20px;'>");
                     imgHtml.append("<h3 style='margin: 0 0 12px 0; font-size: 15px; color: #1e293b;'>📷 Attached Photo Evidence (")
                             .append(attachmentImageIds.size()).append(" Image").append(attachmentImageIds.size() > 1 ? "s" : "").append("):</h3>");
@@ -250,7 +252,7 @@ public class EmailService {
                         String cleanId = rawId.contains("/api/images/") ? rawId.substring(rawId.lastIndexOf("/") + 1) : rawId.trim();
                         String imgUrl = cleanId.startsWith("http") ? cleanId : baseImgUrl + "/" + cleanId;
                         imgHtml.append("<div style='text-align: center; background: #f1f5f9; padding: 8px; border-radius: 8px; margin-bottom: 10px;'>");
-                        imgHtml.append("<img src='").append(imgUrl).append("' style='max-width: 100%; max-height: 400px; border-radius: 6px; border: 1px solid #cbd5e1; display: inline-block;' alt='Evidence ").append(i + 1).append("' />");
+                        imgHtml.append("<img src=\"").append(imgUrl).append("\" style=\"max-width: 100%; max-height: 400px; border-radius: 6px; border: 1px solid #cbd5e1; display: inline-block;\" alt=\"Evidence ").append(i + 1).append("\" />");
                         imgHtml.append("</div>");
                     }
                     if (!inlineImages.isEmpty()) {
@@ -295,7 +297,8 @@ public class EmailService {
                         "<div style='text-align: center; margin-top: 24px; margin-bottom: 12px;'>" +
                         "<a href='" + trackingLink + "' style='background-color: #2563eb; color: #ffffff; padding: 14px 28px; font-weight: bold; text-decoration: none; border-radius: 30px; display: inline-block; box-shadow: 0 4px 12px rgba(37,99,235,0.3);'>Inspect Grievance & Track Status</a>" +
                         "</div>" +
-                        "<p style='font-size: 11px; text-align: center; color: #64748b;'>Officer Direct Access Link: <a href='" + trackingLink + "'>" + trackingLink + "</a></p>" +
+                        "<p style='font-size: 12px; text-align: center; color: #475569; margin: 12px 0 4px 0;'>Officer Direct Access Link (if button times out, open or copy this direct URL):</p>" +
+                        "<p style='font-size: 12px; text-align: center; color: #2563eb; margin: 0; word-break: break-all;'>" + trackingLink + "</p>" +
                         "</div>";
 
                 dispatchEmail(targetEmail, subject, htmlBody, inlineImages);
@@ -369,7 +372,8 @@ public class EmailService {
                         "<div style='text-align: center; margin-top: 24px; margin-bottom: 12px;'>" +
                         "<a href='" + cleanLink + "' style='background-color: #dc2626; color: #ffffff; padding: 14px 28px; font-weight: bold; text-decoration: none; border-radius: 30px; display: inline-block; box-shadow: 0 4px 12px rgba(220,38,38,0.3);'>View Reported Post Link</a>" +
                         "</div>" +
-                        "<p style='font-size: 11px; text-align: center; color: #64748b;'>Direct Post URL: <a href='" + cleanLink + "'>" + cleanLink + "</a></p>" +
+                        "<p style='font-size: 12px; text-align: center; color: #475569; margin: 12px 0 4px 0;'>Direct Post URL (if button times out, open or copy this direct URL):</p>" +
+                        "<p style='font-size: 12px; text-align: center; color: #dc2626; margin: 0; word-break: break-all;'>" + cleanLink + "</p>" +
                         "</div>";
 
                 for (String adminEmail : validEmails) {
