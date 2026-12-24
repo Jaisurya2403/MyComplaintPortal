@@ -706,9 +706,11 @@ export const UsersManagementPage = () => {
                           const rawDate = inspectingUser?.createdAt || inspectingUser?.joinedAt || inspectingUser?.createdDate || inspectingUser?.registeredAt || (userPosts.length > 0 ? userPosts[userPosts.length - 1]?.createdAt : null);
                           if (rawDate) {
                             try {
-                              const d = new Date(rawDate);
+                              const rawStr = String(rawDate).trim();
+                              const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(rawStr);
+                              const d = new Date(rawStr.includes('T') && !hasTimezone ? `${rawStr}Z` : rawStr);
                               if (!isNaN(d.getTime())) {
-                                return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                                return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
                               }
                             } catch (e) {}
                           }

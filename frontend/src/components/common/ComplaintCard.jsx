@@ -8,10 +8,22 @@ import { imagesApi } from '../../api/apiClient.js';
 const formatDateTimeDDMMYYYY = (rawDate) => {
   if (!rawDate) return '';
   try {
-    const rawStr = String(rawDate);
+    const rawStr = String(rawDate).trim();
     const hasTime = rawStr.includes('T') || rawStr.includes(':') || rawStr.includes(' ');
-    const d = new Date(rawStr);
-    
+    if (!hasTime) {
+      const parts = rawStr.split('-');
+      if (parts.length === 3) {
+        return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+      }
+      return rawStr;
+    }
+
+    // Backend stores timestamps as UTC without a trailing 'Z' (e.g. "2026-12-24T06:30:12").
+    // Treat timezone-less ISO strings as UTC so they convert accurately to IST (Asia/Kolkata).
+    const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(rawStr);
+    const normalized = hasTimezone ? rawStr : `${rawStr.replace(' ', 'T')}Z`;
+    const d = new Date(normalized);
+
     if (isNaN(d.getTime())) {
       const parts = rawStr.split('T')[0].split('-');
       if (parts.length === 3) {
@@ -19,22 +31,19 @@ const formatDateTimeDDMMYYYY = (rawDate) => {
       }
       return rawStr;
     }
-    
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
-    
-    if (!hasTime) {
-      return `${day}/${month}/${year}`;
-    }
-    
-    let hours = d.getHours();
-    const minutes = String(d.getMinutes()).padStart(2, '0');
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    hours = hours % 12;
-    hours = hours ? hours : 12;
-    const formattedHours = String(hours).padStart(2, '0');
-    return `${day}/${month}/${year} ${formattedHours}:${minutes} ${ampm}`;
+
+    const parts = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h12',
+    }).formatToParts(d);
+    const get = (type) => parts.find((part) => part.type === type)?.value || '';
+    const dayPeriod = get('dayPeriod').toUpperCase();
+    return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')} ${dayPeriod}`;
   } catch (e) {
     return String(rawDate);
   }

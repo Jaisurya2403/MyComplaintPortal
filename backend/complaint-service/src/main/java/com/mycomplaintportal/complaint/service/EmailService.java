@@ -349,7 +349,7 @@ public class EmailService {
 
                 String baseFrontend = cleanUrl(frontendUrl, "https://my-complaint-portal.vercel.app");
                 String cleanComplaintId = complaintId != null ? complaintId : "UNKNOWN";
-                String cleanDate = reportDate != null ? reportDate : java.time.LocalDateTime.now().toString();
+                String cleanDate = reportDate != null ? reportDate : java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Kolkata")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a 'IST'"));
                 String cleanReason = (reportReason != null && !reportReason.isBlank()) ? reportReason : "Inappropriate content or inaccurate details reported by citizen.";
                 String cleanOwnerEmail = (postOwnerEmail != null && postOwnerEmail.contains("@")) ? postOwnerEmail : "Anonymous Citizen";
                 String cleanLink = (postLink != null && !postLink.isBlank()) ? postLink : baseFrontend + "/posts/" + cleanComplaintId;
