@@ -61,7 +61,7 @@ export const AuthenticatedHomePage = () => {
     : 0;
 
   // Public community feed for citizens: show ALL posts, ordered by location pincode (unresolved first, then upvotes/reposts)
-  const userPincode = user?.pincode || user?.location || activePincode || '641004';
+  const userPincode = user?.pincode || user?.location || activePincode;
   const publicCitizenComplaints = sortComplaintsByLocationAndPriority(complaints, userPincode);
 
   // Admin filtered complaints list
