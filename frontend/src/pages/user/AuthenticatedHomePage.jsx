@@ -61,7 +61,7 @@ export const AuthenticatedHomePage = () => {
     : 0;
 
   // Public community feed for citizens: show ALL posts, ordered by location pincode (unresolved first, then upvotes/reposts)
-  const userPincode = user?.pincode || user?.location || activePincode || '641004';
+  const userPincode = user?.pincode || user?.location || activePincode ;
   const publicCitizenComplaints = sortComplaintsByLocationAndPriority(complaints, userPincode);
 
   // Admin filtered complaints list
@@ -380,7 +380,7 @@ export const AuthenticatedHomePage = () => {
                 <div className={`p-10 text-center rounded-3xl border ${
                   isDark ? 'bg-slate-800/80 border-slate-700' : 'glass-civic border-white/80'
                 }`}>
-                  <p className="text-sm font-bold text-slate-400">No complaints match your selected admin status filter.</p>
+                  <p className="text-sm font-bold text-slate-400">No complaints match your selected admin status filter</p>
                 </div>
               )}
             </div>

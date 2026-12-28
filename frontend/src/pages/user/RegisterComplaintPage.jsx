@@ -429,7 +429,7 @@ export const RegisterComplaintPage = () => {
                   className="pill-input flex-1 bg-white/90 text-sm font-extrabold text-slate-900 border border-slate-300 shadow-sm cursor-pointer"
                 >
                   {departments.length === 0 && (
-                    <option value="" disabled>Loading departments...</option>
+                    <option value="" disabled>Loading departments..</option>
                   )}
                   {departments.map((d) => (
                     <option key={d.id} value={d.id}>
